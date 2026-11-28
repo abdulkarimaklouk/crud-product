@@ -1,12 +1,14 @@
+
 let form = document.forms[0];
-form.addEventListener("submit",function(event){
+
+form.addEventListener("submit", function(event) {
     event.preventDefault();
-})
+});
 
 let title = document.querySelector(`[name="title"]`);
 let price = document.querySelector(`[name="price"]`);
 let taxes = document.querySelector(`[name="taxes"]`);
-let ads =   document.querySelector(`[name="ads"]`);
+let ads = document.querySelector(`[name="ads"]`);
 let discount = document.querySelector(`[name="discount"]`);
 let span = document.querySelector("span");
 let count = document.querySelector(`[name="count"]`);
@@ -17,242 +19,403 @@ let searchByTitle = document.querySelector(`.ser button:first-child`);
 let searchByCatgory = document.querySelector(`.ser button:last-child`);
 let btnDeleAll = document.querySelector(`section > button`);
 let tbody = document.querySelector("tbody");
-let arr ;
-// function check data to arr  
-let data = localStorage.getItem("arr");
-if(data){
-    arr = JSON.parse(data);
-}else{
-    arr = [];
-};
 
-// calling function
+let arr;
+let editingIndex = null;
+let searchMode = "title";
+
+// Get data from localStorage
+let data = localStorage.getItem("arr");
+
+try {
+    arr = data ? JSON.parse(data) : [];
+    if (!Array.isArray(arr)) arr = [];
+} catch {
+    arr = [];
+}
+
+// Initial rendering
 createElement();
 
 
-//delete all btn count
-
-setInterval(delALLCount,1);
-
-function delALLCount(){
-    if(arr.length !== 0){
+// Delete All Count
+function delALLCount() {
+    if (arr.length !== 0) {
         btnDeleAll.textContent = `Delete All(${arr.length})`;
-    }else{
-        btnDeleAll.textContent = `Delete All`;
+    } else {
+        btnDeleAll.textContent = "Delete All";
     }
-}   
+}
 
-//btn click
+delALLCount();
+
+
+// Create Button
 btnCreate.onclick = createData;
 
-// data to local
-function createData(){
+
+// Create Data
+function createData() {
+
     const titleValue = title.value.trim();
     const categoryValue = category.value.trim();
+
     const priceValue = Number(price.value);
     const taxesValue = Number(taxes.value);
     const adsValue = Number(ads.value);
-    const discountValue = discount.value.trim() === "" ? 0 : Number(discount.value);
-    const countValue = count.value === "" ? null : Number(count.value);
 
+    const discountValue = discount.value.trim() === ""
+        ? 0
+        : Number(discount.value);
+
+    const countValue = count.value.trim() === ""
+        ? null
+        : Number(count.value);
+
+
+    // Validation
     let validationMessage = "";
-    if(!titleValue){
+
+    if (!titleValue) {
         validationMessage = "Title is required.";
-    }else if(!categoryValue){
+
+    } else if (!categoryValue) {
         validationMessage = "Category is required.";
-    }else if(price.value.trim() === "" || !Number.isFinite(priceValue) || priceValue <= 0){
+
+    } else if (
+        price.value.trim() === "" ||
+        !Number.isFinite(priceValue) ||
+        priceValue <= 0
+    ) {
         validationMessage = "Price must be a number greater than 0.";
-    }else if(taxes.value.trim() === "" || !Number.isFinite(taxesValue) || taxesValue < 0){
+
+    } else if (
+        taxes.value.trim() === "" ||
+        !Number.isFinite(taxesValue) ||
+        taxesValue < 0
+    ) {
         validationMessage = "Taxes must be a non-negative number.";
-    }else if(ads.value.trim() === "" || !Number.isFinite(adsValue) || adsValue < 0){
+
+    } else if (
+        ads.value.trim() === "" ||
+        !Number.isFinite(adsValue) ||
+        adsValue < 0
+    ) {
         validationMessage = "Ads must be a non-negative number.";
-    }else if(!Number.isFinite(discountValue) || discountValue < 0){
+
+    } else if (
+        !Number.isFinite(discountValue) ||
+        discountValue < 0
+    ) {
         validationMessage = "Discount must be a non-negative number.";
-    }else if(countValue !== null && (!Number.isInteger(countValue) || countValue <= 0)){
+
+    } else if (
+        countValue !== null &&
+        (!Number.isInteger(countValue) || countValue <= 0)
+    ) {
         validationMessage = "Count must be a positive integer.";
     }
 
-    if(validationMessage){
+
+    if (validationMessage) {
         alert(validationMessage);
         return;
     }
 
-    title.value = titleValue;
-    category.value = categoryValue;
-    if(discount.value.trim() === ""){
-        discount.value = "0";
-    }
 
-    if(countValue === null){
-        dataToarr();
-    }else{
-        for(let i = 0; i < countValue; i++){
-            dataToarr();
+    // Create Object
+    const product = {
+        title: titleValue.toLowerCase(),
+        price: priceValue,
+        taxes: taxesValue,
+        ads: adsValue,
+        discount: discountValue,
+        total: priceValue + taxesValue + adsValue - discountValue,
+        category: categoryValue.toLowerCase(),
+        update: "update",
+        del: "delete"
+    };
+
+
+    // Update Existing Product
+    if (editingIndex !== null) {
+
+        arr[editingIndex] = product;
+
+        editingIndex = null;
+
+        btnCreate.textContent = "Create";
+
+        count.disabled = false;
+
+    } else {
+
+        // Create Multiple Products
+        let numberOfProducts = countValue === null ? 1 : countValue;
+
+        for (let i = 0; i < numberOfProducts; i++) {
+            arr.push({ ...product });
         }
     }
+
+
+    dataToLocal();
+    createElement();
     clear();
 }
 
 
+// Collection Process To Result Total
+function Collection() {
 
-//fun Collection process tpo ruselt total
-function Collection(){
-    let total = +price.value + +taxes.value + +ads.value - +discount.value;
-    if(price.value&&taxes.value&&ads.value){
-        span.innerHTML = `Total:${total}`; 
-        span.style.cssText = "background-color: rgb(0,150,0);"
-    }else{
-        span.innerHTML = "Total:";
-        span.style.cssText = "background-color;red;";
+    let total =
+        Number(price.value) +
+        Number(taxes.value) +
+        Number(ads.value) -
+        Number(discount.value || 0);
+
+    if (
+        price.value.trim() !== "" &&
+        taxes.value.trim() !== "" &&
+        ads.value.trim() !== ""
+    ) {
+
+        span.textContent = `Total: ${total}`;
+        span.style.backgroundColor = "rgb(0,150,0)";
+
+    } else {
+
+        span.textContent = "Total:";
+        span.style.backgroundColor = "red";
     }
+
     return total;
 }
-setInterval(Collection , 1 );
-let Total = Collection();
 
 
+// Update Total When Inputs Change
+[price, taxes, ads, discount].forEach(function(input) {
+    input.addEventListener("input", Collection);
+});
 
-// data to arr 
-function dataToarr(){
-    if(!discount.value){
-        discount.value=0;
-    }
-    const tr = {
-        title: title.value.toLowerCase(),price: price.value,taxes: taxes.value,ads: ads.value,discount: discount.value,total: Collection(),category: category.value.toLowerCase(),update:"update",del:"delete",
-    }
-    arr.push(tr);
-    dataToLocal();
-    createElement(arr);
-};
-
-//data to local
-function dataToLocal(){
-    localStorage.setItem("arr",JSON.stringify(arr));
-};
+Collection();
 
 
-// clear after btncreate click 
-function clear(){
-    [...document.forms[0]].forEach(function(el){
-        if(el.localName === 'input'){
-            el.value = '';
+// Data To LocalStorage
+function dataToLocal() {
+    localStorage.setItem("arr", JSON.stringify(arr));
+}
+
+
+// Clear After Create Or Update
+function clear() {
+
+    [...form].forEach(function(el) {
+
+        if (el.localName === "input") {
+            el.value = "";
         }
-    })
-};
 
-// function create element
-function createele(ele){
-    return document.createElement(`${ele}`);
-};
+    });
 
-// create element to page
+    count.disabled = false;
 
-function createElement (){
-    tbody.innerHTML = '';
-    arr.forEach(function(tr,index){
+    Collection();
+}
+
+
+// Create Element
+function createele(ele) {
+    return document.createElement(ele);
+}
+
+
+// Create Elements To Page
+function createElement() {
+
+    tbody.innerHTML = "";
+
+    let filteredArr = arr.map((item, index) => ({
+        ...item,
+        originalIndex: index
+    }));
+
+    // Search Filter
+    if (search.value.trim() !== "") {
+
+        filteredArr = filteredArr.filter(function(el) {
+
+            return el[searchMode].includes(
+                search.value.trim().toLowerCase()
+            );
+
+        });
+    }
+
+
+    filteredArr.forEach(function(item, index) {
+
         let TR = createele("tr");
-        let ID = createele("td"); ID.textContent = `${index + 1}`;
-        let TITLE = createele("td"); TITLE.append(tr.title);
-        let PRICE = createele("td"); PRICE.append(tr.price);
-        let TAXES = createele("td"); TAXES.append(tr.taxes);
-        let ADS = createele("td"); ADS.append(tr.ads);
-        let DISCOUNT = createele("td"); DISCOUNT.append(tr.discount);
-        let TOTAL = createele("td"); TOTAL.append(tr.total);
-        let CATEGORY = createele("td"); CATEGORY.append(tr.category);
-        let UPDATE = createele("td"); UPDATE.innerHTML = `<button>update</button>`;
-        let DELE = createele("td"); DELE.innerHTML = `<button>delete</button>`;
-        TR.append(ID,TITLE,PRICE,TAXES,ADS,DISCOUNT,TOTAL,CATEGORY,UPDATE,DELE);
-        tbody.append(TR)
-    })
-};
+
+        TR.dataset.index = item.originalIndex;
+
+        let ID = createele("td");
+        ID.textContent = item.originalIndex + 1;
+
+        let TITLE = createele("td");
+        TITLE.textContent = item.title;
+
+        let PRICE = createele("td");
+        PRICE.textContent = item.price;
+
+        let TAXES = createele("td");
+        TAXES.textContent = item.taxes;
+
+        let ADS = createele("td");
+        ADS.textContent = item.ads;
+
+        let DISCOUNT = createele("td");
+        DISCOUNT.textContent = item.discount;
+
+        let TOTAL = createele("td");
+        TOTAL.textContent = item.total;
+
+        let CATEGORY = createele("td");
+        CATEGORY.textContent = item.category;
+
+        let UPDATE = createele("td");
+        let updateBtn = createele("button");
+        updateBtn.textContent = "update";
+        UPDATE.append(updateBtn);
+
+        let DELE = createele("td");
+        let deleteBtn = createele("button");
+        deleteBtn.textContent = "delete";
+        DELE.append(deleteBtn);
+
+        TR.append(
+            ID,
+            TITLE,
+            PRICE,
+            TAXES,
+            ADS,
+            DISCOUNT,
+            TOTAL,
+            CATEGORY,
+            UPDATE,
+            DELE
+        );
+
+        tbody.append(TR);
+
+    });
+
+    delALLCount();
+}
 
 
-//  function delete and update
+// Delete And Update
+document.querySelector("section").addEventListener("click", function(e) {
 
-document.querySelector("section").addEventListener('click',(e) => {
-    //delete all
-    if(e.target === btnDeleAll){
-        arr.splice(0);
-        localStorage.clear();
+    const button = e.target.closest("button");
+
+    if (!button) return;
+
+
+    // Delete All
+    if (button === btnDeleAll) {
+
+        if (!confirm("Are you sure you want to delete all products?")) {
+            return;
+        }
+
+        arr = [];
+
+        dataToLocal();
         createElement();
-        location.reload();
+        clear();
+
+        return;
     }
-    // delete one element 
-    if(e.target.textContent === "delete"){
-        arr.splice(arr[arr.indexOf(e.target.parentElement.parentElement)],1)
-        localStorage.arr = JSON.stringify(arr);
+
+
+    // Get Row
+    const row = button.closest("tr");
+
+    if (!row) return;
+
+    const index = Number(row.dataset.index);
+
+
+    // Delete One Element
+    if (button.textContent.trim() === "delete") {
+
+        arr.splice(index, 1);
+
+        dataToLocal();
         createElement();
-        location.reload();
+
+        return;
     }
 
-    //update
 
-    if(e.target.textContent === "update"){
-        count.remove();
-        let objIndex = arr[e.target.parentElement.parentElement.firstElementChild.innerHTML - 1];
+    // Update
+    if (button.textContent.trim() === "update") {
 
-        [...document.forms[0]].forEach(function(el){
-            if(el.localName === 'input' ){
-                el.value = objIndex[el.name];
-            }
-        })
-        
+        let objIndex = arr[index];
+
+        if (!objIndex) return;
+
+        editingIndex = index;
+
+        title.value = objIndex.title;
+        price.value = objIndex.price;
+        taxes.value = objIndex.taxes;
+        ads.value = objIndex.ads;
+        discount.value = objIndex.discount;
+        category.value = objIndex.category;
+
+        count.value = "";
+        count.disabled = true;
+
         btnCreate.textContent = "Update";
-        
-        if(btnCreate.textContent !== "create"){
-        btnCreate.onclick = function(){
-            [...document.forms[0]].forEach(function(el){
-                if(el.localName === "input"){
-                    objIndex[el.name] = el.value;
-                    localStorage.arr = JSON.stringify(arr);
-                    createElement();
-                }
-                location.reload();
-            })
-        }}
+
+        Collection();
     }
+
 });
 
 
+// Search Function
+function serachFun() {
 
-// function serach
-function serachFun(){
-    document.querySelector('.ser').addEventListener("click",(event)=>{
-        if(event.target === searchByCatgory){
-            search.placeholder = searchByCatgory.textContent;
-            search.value = '';
-        }else if(event.target === searchByTitle){
-            search.placeholder = searchByTitle.textContent;
-            search.value = '';
+    // Search By Title Or Category
+    document.querySelector(".ser").addEventListener("click", function(event) {
+
+        if (event.target === searchByCatgory) {
+
+            searchMode = "category";
+            search.placeholder = "Search By Category";
+
+        } else if (event.target === searchByTitle) {
+
+            searchMode = "title";
+            search.placeholder = "Search By Title";
         }
+
+        search.value = "";
+
         createElement();
     });
 
 
-    search.onkeyup = function(e){
-        let dataSer = ''; 
-        if(search.placeholder === searchByTitle.textContent){
-            arr.forEach(function(el,i){
-                if(el.title.includes(search.value.trim().toLowerCase())){
-                    dataSer += `
-                    <tr><td>${i + 1}</td><td>${el.title}</td><td>${el.price}</td><td>${el.taxes}</td><td>${el.ads}</td><td>${el.discount}</td><td>${el.total}</td><td>${el.category}</td><td><button>update</button></td><td><button>delete</button></td></tr>
-                    `;
-                    tbody.innerHTML = dataSer;
-                }
-            });
-        }else if(search.placeholder === searchByCatgory.textContent){
-            arr.forEach(function(el,i){
-                if(el.category.includes(search.value.trim().toLowerCase())){
-                    dataSer += `
-                    <tr><td>${i + 1}</td><td>${el.title}</td><td>${el.price}</td><td>${el.taxes}</td><td>${el.ads}</td><td>${el.discount}</td><td>${el.total}</td><td>${el.category}</td><td><button>update</button></td><td><button>delete</button></td></tr>
-                    `;
-                    btnDeleAll.innerHTML = 'Delete All';
-                    tbody.innerHTML = dataSer;
-                }
-            });
-        }
-        tbody.innerHTML = dataSer;
-    }
-}
-serachFun();
+    // Search Input
+    search.addEventListener("input", function() {
 
+        createElement();
+
+    });
+
+}
+
+serachFun();
